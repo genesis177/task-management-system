@@ -1,0 +1,122 @@
+-- V1__init_schema.sql
+
+CREATE TABLE users (
+    id          BIGSERIAL PRIMARY KEY,
+    username    VARCHAR(50)  NOT NULL UNIQUE,
+    email       VARCHAR(100) NOT NULL UNIQUE,
+    password    VARCHAR(255) NOT NULL,
+    first_name  VARCHAR(50),
+    last_name   VARCHAR(50),
+    role        VARCHAR(20)  NOT NULL DEFAULT 'ROLE_USER',
+    enabled     BOOLEAN      NOT NULL DEFAULT TRUE,
+    created_at  TIMESTAMP    NOT NULL DEFAULT NOW(),
+    updated_at  TIMESTAMP    NOT NULL DEFAULT NOW()
+);
+
+CREATE TABLE projects (
+    id          BIGSERIAL PRIMARY KEY,
+    name        VARCHAR(100) NOT NULL,
+    description TEXT,
+    status      VARCHAR(20)  NOT NULL DEFAULT 'ACTIVE',
+    owner_id    BIGINT       NOT NULL REFERENCES users(id),
+    deadline    DATE,
+    created_at  TIMESTAMP    NOT NULL DEFAULT NOW(),
+    updated_at  TIMESTAMP    NOT NULL DEFAULT NOW()
+);
+
+CREATE TABLE project_members (
+    project_id  BIGINT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+    user_id     BIGINT NOT NULL REFERENCES users(id)    ON DELETE CASCADE,
+    role        VARCHAR(20) NOT NULL DEFAULT 'MEMBER',
+    joined_at   TIMESTAMP NOT NULL DEFAULT NOW(),
+    PRIMARY KEY (project_id, user_id)
+);
+
+CREATE TABLE tasks (
+    id           BIGSERIAL PRIMARY KEY,
+    title        VARCHAR(200) NOT NULL,
+    description  TEXT,
+    status       VARCHAR(20)  NOT NULL DEFAULT 'TODO',
+    priority     VARCHAR(20)  NOT NULL DEFAULT 'MEDIUM',
+    project_id   BIGINT       NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+    assignee_id  BIGINT       REFERENCES users(id),
+    reporter_id  BIGINT       NOT NULL REFERENCES users(id),
+    due_date     TIMESTAMP,
+    estimated_hours INT,
+    actual_hours    INT,
+    created_at   TIMESTAMP    NOT NULL DEFAULT NOW(),
+    updated_at   TIMESTAMP    NOT NULL DEFAULT NOW()
+);
+
+CREATE TABLE task_tags (
+    task_id  BIGINT      NOT NULL REFERENCES tasks(id) ON DELETE CASCADE,
+    tag      VARCHAR(50) NOT NULL,
+    PRIMARY KEY (task_id, tag)
+);
+
+CREATE TABLE comments (
+    id          BIGSERIAL PRIMARY KEY,
+    content     TEXT         NOT NULL,
+    task_id     BIGINT       NOT NULL REFERENCES tasks(id) ON DELETE CASCADE,
+    author_id   BIGINT       NOT NULL REFERENCES users(id),
+    parent_id   BIGINT       REFERENCES comments(id),
+    created_at  TIMESTAMP    NOT NULL DEFAULT NOW(),
+    updated_at  TIMESTAMP    NOT NULL DEFAULT NOW()
+);
+
+CREATE TABLE attachments (
+    id          BIGSERIAL PRIMARY KEY,
+    filename    VARCHAR(255) NOT NULL,
+    file_path   VARCHAR(500) NOT NULL,
+    file_size   BIGINT       NOT NULL,
+    content_type VARCHAR(100),
+    task_id     BIGINT       NOT NULL REFERENCES tasks(id) ON DELETE CASCADE,
+    uploaded_by BIGINT       NOT NULL REFERENCES users(id),
+    uploaded_at TIMESTAMP    NOT NULL DEFAULT NOW()
+);
+
+CREATE TABLE notifications (
+    id          BIGSERIAL PRIMARY KEY,
+    type        VARCHAR(50)  NOT NULL,
+    message     TEXT         NOT NULL,
+    user_id     BIGINT       NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    task_id     BIGINT       REFERENCES tasks(id) ON DELETE SET NULL,
+    is_read     BOOLEAN      NOT NULL DEFAULT FALSE,
+    created_at  TIMESTAMP    NOT NULL DEFAULT NOW()
+);
+
+CREATE TABLE refresh_tokens (
+    id          BIGSERIAL PRIMARY KEY,
+    token       VARCHAR(500) NOT NULL UNIQUE,
+    user_id     BIGINT       NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    expiry_date TIMESTAMP    NOT NULL,
+    created_at  TIMESTAMP    NOT NULL DEFAULT NOW()
+);
+
+CREATE TABLE audit_logs (
+    id          BIGSERIAL PRIMARY KEY,
+    entity_type VARCHAR(50)  NOT NULL,
+    entity_id   BIGINT       NOT NULL,
+    action      VARCHAR(20)  NOT NULL,
+    old_value   JSONB,
+    new_value   JSONB,
+    performed_by BIGINT      REFERENCES users(id),
+    performed_at TIMESTAMP   NOT NULL DEFAULT NOW(),
+    ip_address  VARCHAR(50)
+);
+
+-- Indexes
+CREATE INDEX idx_tasks_project_id   ON tasks(project_id);
+CREATE INDEX idx_tasks_assignee_id  ON tasks(assignee_id);
+CREATE INDEX idx_tasks_status       ON tasks(status);
+CREATE INDEX idx_tasks_priority     ON tasks(priority);
+CREATE INDEX idx_comments_task_id   ON comments(task_id);
+CREATE INDEX idx_notifications_user ON notifications(user_id, is_read);
+CREATE INDEX idx_audit_entity       ON audit_logs(entity_type, entity_id);
+CREATE INDEX idx_refresh_token      ON refresh_tokens(token);
+
+-- Default admin user (password: Admin123!)
+INSERT INTO users (username, email, password, first_name, last_name, role)
+VALUES ('admin', 'admin@taskmanager.com',
+        '$2a$12$w7FlOuLzGR/2xr5qQfPb1.DsSGrg0Rh0bBvUq5cHcQ6TgLY9b6j/a',
+        'Admin', 'User', 'ROLE_ADMIN');
